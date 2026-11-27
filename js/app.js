@@ -1,294 +1,340 @@
 (function () {
-  const D = window.LITE_DATA;
-  const E = window.LITE_ENGINE;
+  const D = window.WARDROBE_DATA;
+  const { WARDROBE, OUTFIT_TEMPLATES, PROFILE_OPTIONS, DEFAULT_PROFILE,
+          STYLE_LABELS, CATEGORY_LABELS, IMG } = D;
+  const ITEM_MAP = Object.fromEntries(WARDROBE.map(i => [i.id, i]));
 
   const state = {
-    step: 1,
-    wardrobe: load('lite_wardrobe', D.SEED_WARDROBE),
-    profile: load('lite_profile', D.DEFAULT_PROFILE),
+    view: 'today',
     occasion: 'commute',
     temp: 12,
-    worn: load('lite_worn', {}),
-    form: { category: 'top', color: '白色', styles: ['commute'] },
-    openCards: new Set()
+    profile: loadProfile(),
+    category: 'all',
+    worn: loadWorn(),
+    seed: 0,
+    expanded: new Set()
   };
 
-  function load(key, fallback) {
+  function loadProfile() {
     try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(fallback));
-    } catch { return JSON.parse(JSON.stringify(fallback)); }
+      const raw = localStorage.getItem('wardrobe_profile');
+      return raw ? { ...DEFAULT_PROFILE, ...JSON.parse(raw) } : { ...DEFAULT_PROFILE };
+    } catch { return { ...DEFAULT_PROFILE }; }
   }
-  function save(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  function saveProfileLocal() {
+    try { localStorage.setItem('wardrobe_profile', JSON.stringify(state.profile)); } catch {}
   }
+  function loadWorn() {
+    try {
+      const raw = localStorage.getItem('wardrobe_worn');
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  }
+  function saveWorn() {
+    try { localStorage.setItem('wardrobe_worn', JSON.stringify(state.worn)); } catch {}
+  }
+
   function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function label(list, value) {
-    const x = list.find(i => i.value === value);
-    return x ? x.label : value;
-  }
-  function colorOf(name) {
-    return D.COLORS.find(c => c.name === name) || { name, hex: '#DDD', temp: 'neutral' };
+
+  /* ---------------- 视图切换 ---------------- */
+  function switchView(view, updateHash) {
+    if (!['today', 'closet', 'profile'].includes(view)) view = 'today';
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    state.view = view;
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + view).classList.add('active');
+    if (view === 'closet') renderCloset();
+    if (view === 'profile') renderProfile();
+    if (updateHash && location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
   }
 
-  /* ---------- 步骤切换 ---------- */
-  function goStep(n, updateHash) {
-    state.step = n;
-    document.querySelectorAll('.step-nav').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === n));
-    document.querySelectorAll('.step-view').forEach(v => v.classList.remove('active'));
-    document.getElementById('step-' + n).classList.add('active');
-    if (n === 3) renderResults();
-    if (updateHash && location.hash !== '#step-' + n) history.replaceState(null, '', '#step-' + n);
-  }
-  document.querySelectorAll('.step-nav').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step), true)));
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view, true));
+  });
 
-  /* ---------- STEP 1 表单初始化 ---------- */
-  function initForm() {
-    document.getElementById('fCategory').innerHTML = D.CATEGORIES.map(c =>
-      `<button class="chip ${c.value === state.form.category ? 'active' : ''}" data-value="${c.value}">${c.label}</button>`).join('');
-    document.getElementById('fColor').innerHTML = D.COLORS.map(c =>
-      `<button class="color-option ${c.name === state.form.color ? 'active' : ''}" data-value="${c.name}" style="background:${c.hex}" title="${c.name}"></button>`).join('');
-    document.getElementById('fStyles').innerHTML = D.STYLES.map(s =>
-      `<button class="chip ${state.form.styles.includes(s.value) ? 'active' : ''}" data-value="${s.value}">${s.label}</button>`).join('');
-    document.getElementById('fNeckline').innerHTML = D.NECKLINES.map(n => `<option value="${n.value}">${n.label}</option>`).join('');
-    document.getElementById('fFit').innerHTML = D.FITS.map(f => `<option value="${f.value}">${f.label}</option>`).join('');
-    document.getElementById('fNeckline').value = 'crew';
-    document.getElementById('fFit').value = 'regular';
-
-    document.querySelectorAll('#fCategory .chip').forEach(b => b.addEventListener('click', () => {
-      state.form.category = b.dataset.value;
-      document.querySelectorAll('#fCategory .chip').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-    }));
-    document.querySelectorAll('#fColor .color-option').forEach(b => b.addEventListener('click', () => {
-      state.form.color = b.dataset.value;
-      document.querySelectorAll('#fColor .color-option').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-    }));
-    document.querySelectorAll('#fStyles .chip').forEach(b => b.addEventListener('click', () => {
-      const v = b.dataset.value;
-      if (state.form.styles.includes(v)) state.form.styles = state.form.styles.filter(x => x !== v);
-      else state.form.styles.push(v);
-      b.classList.toggle('active');
-    }));
-    document.getElementById('fWarmth').addEventListener('input', e => {
-      document.getElementById('fWarmthLabel').textContent = e.target.value + ' / 5';
+  /* ---------------- 今日搭配 ---------------- */
+  document.querySelectorAll('#occasionChips .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#occasionChips .chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.occasion = btn.dataset.value;
+      renderToday();
     });
+  });
+
+  const tempSlider = document.getElementById('tempSlider');
+  tempSlider.addEventListener('input', () => {
+    state.temp = Number(tempSlider.value);
+    document.getElementById('tempValue').textContent = state.temp + '°C';
+    renderToday();
+  });
+
+  document.getElementById('reroll').addEventListener('click', () => {
+    state.seed += 1;
+    renderToday();
+  });
+
+  function renderProfileSummary() {
+    const p = state.profile;
+    const label = (key, value) => {
+      const item = PROFILE_OPTIONS[key].find(o => o.value === value);
+      return item ? item.label : value;
+    };
+    const bmi = (p.weight / Math.pow(p.height / 100, 2)).toFixed(1);
+    document.getElementById('profileSummary').innerHTML = `
+      <label>当前档案</label>
+      <div class="summary-tags">
+        <span>${p.height}cm / ${p.weight}kg</span>
+        <span>${label('body', p.body)}</span>
+        <span>${label('face', p.face)}</span>
+        <span>${label('skin', p.skin)}</span>
+        <span class="bmi-tag">BMI ${bmi}</span>
+      </div>`;
   }
 
-  document.getElementById('addItem').addEventListener('click', () => {
-    const name = document.getElementById('fName').value.trim();
-    if (!name) { document.getElementById('fName').focus(); return; }
-    state.wardrobe.push({
-      id: 'u' + Date.now(),
-      name,
-      category: state.form.category,
-      color: state.form.color,
-      warmth: Number(document.getElementById('fWarmth').value),
-      styles: state.form.styles.length ? state.form.styles.slice() : ['casual'],
-      neckline: document.getElementById('fNeckline').value,
-      fit: document.getElementById('fFit').value,
-      formality: 3,
-      rise: document.getElementById('fRise').value
-    });
-    save('lite_wardrobe', state.wardrobe);
-    document.getElementById('fName').value = '';
-    renderWardrobe();
-  });
+  function itemLine(id) {
+    const it = ITEM_MAP[id];
+    if (!it) return '';
+    const price = it.price ? `<span class="item-price">$${it.price.toFixed(2)}</span>` : '';
+    return `<div class="item-line">
+      <span class="color-dot" style="background:${it.colorHex}"></span>
+      <span class="item-cat">${CATEGORY_LABELS[it.category]}</span>
+      <span class="item-name">${esc(it.name)}</span>
+      ${price}
+    </div>`;
+  }
 
-  document.getElementById('fillExample').addEventListener('click', () => {
-    const examples = [
-      ['浅灰V领针织', 'top', '浅灰', 3, ['commute', 'casual'], 'v', 'slim'],
-      ['藕粉方领上衣', 'top', '藕粉', 1, ['date'], 'square', 'regular'],
-      ['正红短款卫衣', 'top', '正红', 2, ['street', 'casual'], 'crew', 'crop'],
-      ['酒红A字半裙', 'bottom', '酒红', 2, ['date'], 'none', 'aline']
-    ];
-    const [n, c, col, w, st, nk, ft] = examples[state.wardrobe.length % examples.length];
-    document.getElementById('fName').value = n;
-    state.form.category = c; state.form.color = col; state.form.styles = st;
-    document.getElementById('fWarmth').value = w;
-    document.getElementById('fWarmthLabel').textContent = w + ' / 5';
-    document.getElementById('fNeckline').value = nk;
-    document.getElementById('fFit').value = ft;
-    initForm();
-  });
+  function renderToday() {
+    renderProfileSummary();
+    const results = window.RECOMMEND_ENGINE.recommend(state.profile, state.occasion, state.temp, state.worn);
 
-  document.getElementById('resetSeed').addEventListener('click', () => {
-    state.wardrobe = JSON.parse(JSON.stringify(D.SEED_WARDROBE));
-    save('lite_wardrobe', state.wardrobe);
-    renderWardrobe();
-  });
-  document.getElementById('clearWardrobe').addEventListener('click', () => {
-    state.wardrobe = [];
-    save('lite_wardrobe', state.wardrobe);
-    renderWardrobe();
-  });
-
-  function renderWardrobe() {
-    const list = document.getElementById('wardrobeList');
-    document.getElementById('wardrobeCount').textContent = state.wardrobe.length + ' 件单品';
-    document.getElementById('navItemCount').textContent = state.wardrobe.length + ' 件';
-    if (!state.wardrobe.length) {
-      list.innerHTML = '<div class="empty-hint">衣柜是空的。添加单品，或点「恢复示例衣柜」。</div>';
-      return;
+    // 轻微的展示轮换：把同分区间内的搭配顺序错开，模拟热更新
+    const rotated = results.slice();
+    if (state.seed % 3 === 1 && rotated.length > 3) {
+      const x = rotated.splice(2, 1)[0];
+      rotated.splice(5, 0, x);
     }
-    let html = '';
-    D.CATEGORIES.forEach(cat => {
-      const items = state.wardrobe.filter(i => i.category === cat.value);
-      if (!items.length) return;
-      html += `<div class="w-group-title">${cat.label} · ${items.length}</div>`;
-      items.forEach(it => {
-        const c = colorOf(it.color);
-        const tags = [
-          c.name,
-          ...it.styles.map(s => label(D.STYLES, s)),
-          label(D.FITS, it.fit) || it.fit,
-          '保暖 ' + it.warmth
-        ].join(' · ');
-        html += `<div class="w-row">
-          <span class="w-swatch" style="background:${c.hex}"></span>
-          <div class="w-main"><div class="w-name">${esc(it.name)}</div><div class="w-tags">${esc(tags)}</div></div>
-          <button class="w-del" data-id="${it.id}" title="删除">×</button>
-        </div>`;
-      });
-    });
-    list.innerHTML = html;
-    document.querySelectorAll('.w-del').forEach(b => b.addEventListener('click', () => {
-      state.wardrobe = state.wardrobe.filter(i => i.id !== b.dataset.id);
-      save('lite_wardrobe', state.wardrobe);
-      renderWardrobe();
-    }));
-  }
+    if (state.seed % 3 === 2 && rotated.length > 4) {
+      const x = rotated.splice(1, 1)[0];
+      rotated.splice(4, 0, x);
+    }
+    const top = rotated.slice(0, 3);
 
-  /* ---------- STEP 2 人体参数 ---------- */
-  function initProfile() {
-    document.getElementById('pHeight').value = state.profile.height;
-    document.getElementById('pWeight').value = state.profile.weight;
-    const groups = [
-      ['body', '体型', D.BODY_TYPES],
-      ['face', '脸型', D.FACE_SHAPES],
-      ['hair', '发型', D.HAIR_TYPES],
-      ['skin', '肤色', D.SKIN_TONES]
-    ];
-    document.getElementById('profileOptions').innerHTML = groups.map(([key, title, opts]) => `
-      <div class="form-block">
-        <h3>${title}</h3>
-        <div class="opt-grid">
-          ${opts.map(o => `<button class="opt-card ${state.profile[key] === o.value ? 'active' : ''}" data-key="${key}" data-value="${o.value}">
-            <b>${o.label}</b><span>${o.desc}</span>
-          </button>`).join('')}
+    document.getElementById('outfitGrid').innerHTML = top.map((o, idx) => {
+      const expanded = state.expanded.has(o.id);
+      const rankClass = idx === 0 ? 'rank-first' : idx === 1 ? 'rank-second' : 'rank-third';
+      return `<article class="outfit-card ${rankClass}">
+        <div class="outfit-cover">
+          <img src="${o.cover}" alt="${esc(o.name)}" loading="lazy">
+          <div class="rank-badge">${idx === 0 ? '首选' : '备选 ' + idx}</div>
+          <div class="score-badge"><b>${o.score}</b><span>/100</span></div>
         </div>
-      </div>`).join('');
-    document.querySelectorAll('.opt-card').forEach(b => b.addEventListener('click', () => {
-      document.querySelectorAll(`.opt-card[data-key="${b.dataset.key}"]`).forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      state.profile[b.dataset.key] = b.dataset.value;
-    }));
-    renderBmi();
-  }
-
-  function renderBmi() {
-    const h = Number(document.getElementById('pHeight').value) || 165;
-    const w = Number(document.getElementById('pWeight').value) || 52;
-    const bmi = w / Math.pow(h / 100, 2);
-    let t = '正常范围';
-    if (bmi < 18.5) t = '偏瘦';
-    else if (bmi >= 24) t = '偏重';
-    document.getElementById('bmiLine').innerHTML = `BMI <b>${bmi.toFixed(1)}</b> · ${t}（数值仅用于记录，当前版型规则主要依据体型分类）`;
-  }
-  ['pHeight', 'pWeight'].forEach(id => document.getElementById(id).addEventListener('input', renderBmi));
-
-  document.getElementById('saveProfile').addEventListener('click', () => {
-    state.profile.height = Number(document.getElementById('pHeight').value) || 165;
-    state.profile.weight = Number(document.getElementById('pWeight').value) || 52;
-    save('lite_profile', state.profile);
-    goStep(3);
-  });
-
-  /* ---------- STEP 3 推荐 ---------- */
-  document.getElementById('rOccasion').innerHTML = D.STYLES.map(s =>
-    `<button class="chip ${s.value === state.occasion ? 'active' : ''}" data-value="${s.value}">${s.label}</button>`).join('');
-  document.querySelectorAll('#rOccasion .chip').forEach(b => b.addEventListener('click', () => {
-    state.occasion = b.dataset.value;
-    document.querySelectorAll('#rOccasion .chip').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    renderResults();
-  }));
-  const tempInput = document.getElementById('rTemp');
-  tempInput.addEventListener('input', e => {
-    state.temp = Number(e.target.value);
-    document.getElementById('rTempLabel').textContent = state.temp + '°C';
-    renderResults();
-  });
-  document.getElementById('reroll').addEventListener('click', renderResults);
-
-  function itemChip(it) {
-    const c = colorOf(it.color);
-    return `<span class="o-item"><i style="background:${c.hex}"></i>${esc(it.name)}<b>${label(D.CATEGORIES, it.category)}</b></span>`;
-  }
-
-  function renderResults() {
-    if (!state.wardrobe.length) {
-      document.getElementById('resultGrid').innerHTML =
-        '<div class="empty-hint">衣柜里还没有单品，回到第 1 步录入。</div>';
-      document.getElementById('resultSummary').textContent = '0 件单品';
-      return;
-    }
-    const results = E.recommend(state.profile, state.occasion, state.temp, state.wardrobe, state.worn);
-    document.getElementById('resultSummary').textContent =
-      `${state.wardrobe.length} 件单品 · ${label(D.STYLES, state.occasion)} · ${state.temp}°C · 生成 ${results.length} 套`;
-
-    if (!results.length) {
-      document.getElementById('resultGrid').innerHTML = '<div class="empty-hint">单品不足以组合成搭配，至少需要有上装或连衣裙、下装、鞋。</div>';
-      return;
-    }
-
-    document.getElementById('resultGrid').innerHTML = results.map((o, idx) => {
-      const open = state.openCards.has(o.id);
-      return `<article class="outfit-card ${idx === 0 ? 'top' : ''}">
-        <div class="card-head">
-          <div><div class="card-rank">${idx === 0 ? '首选搭配' : '备选 ' + idx}</div>
-          <h3 class="card-title">搭配 ${idx + 1}</h3></div>
-          <div class="card-score">${o.score}<span>/100</span></div>
-        </div>
-        <p class="card-sub">${o.items.length} 件单品 · ${o.items.map(i => label(D.CATEGORIES, i.category)).join(' + ')}</p>
-        <div class="outfit-items">${o.items.map(itemChip).join('')}</div>
-        <div class="highlights">${o.highlights.map(h => `<span class="hl">${esc(h)}</span>`).join('')}</div>
-        <button class="toggle-btn" data-id="${o.id}">${open ? '收起依据 ↑' : '查看评分依据 ↓'}</button>
-        ${open ? `<div class="breakdown">${o.parts.map(p => {
-          const pct = Math.round(p.score / p.max * 100);
-          return `<div class="bd-row"><span class="bd-label">${p.label}</span>
-            <div class="bd-bar"><i style="width:${pct}%"></i></div>
-            <span class="bd-num">${p.score}/${p.max}</span>
-            <span class="bd-reason">${esc(p.reason)}</span></div>`;
-        }).join('')}${o.penalty ? `<div class="bd-row"><span class="bd-label">新鲜度</span><div class="bd-bar"></div><span class="bd-num">-${o.penalty}</span><span class="bd-reason">近期已选，降权</span></div>` : ''}</div>` : ''}
-        <div class="card-actions">
-          <button class="fb like ${state.worn[o.id + '_like'] ? 'on' : ''}" data-id="${o.id}" data-kind="like">喜欢</button>
-          <button class="fb pass" data-id="${o.id}" data-kind="pass">今天不穿</button>
+        <div class="outfit-body">
+          <div class="outfit-title-row">
+            <h3>${esc(o.name)}</h3>
+            <span class="style-tag">${STYLE_LABELS[o.style]}</span>
+          </div>
+          <p class="outfit-note">${esc(o.note)}</p>
+          <div class="item-list">${o.items.map(itemLine).join('')}</div>
+          <div class="highlight-row">
+            ${o.highlights.slice(0, 2).map(h => `<span class="highlight">${esc(h)}</span>`).join('')}
+          </div>
+          <button class="detail-toggle" data-id="${o.id}">
+            ${expanded ? '收起评分依据 ↑' : '查看评分依据 ↓'}
+          </button>
+          ${expanded ? renderParts(o) : ''}
+          <div class="feedback-row">
+            <button class="fb-btn like ${state.worn[o.id + '_like'] ? 'on' : ''}" data-id="${o.id}" data-kind="like">喜欢</button>
+            <button class="fb-btn pass" data-id="${o.id}" data-kind="pass">今天不穿</button>
+            ${o.worn ? `<span class="worn-note">近 ${o.worn} 次推荐中已选</span>` : ''}
+          </div>
         </div>
       </article>`;
     }).join('');
 
-    document.querySelectorAll('.toggle-btn').forEach(b => b.addEventListener('click', () => {
-      if (state.openCards.has(b.dataset.id)) state.openCards.delete(b.dataset.id);
-      else state.openCards.add(b.dataset.id);
-      renderResults();
-    }));
-    document.querySelectorAll('.fb').forEach(b => b.addEventListener('click', () => {
-      state.worn[b.dataset.id] = (state.worn[b.dataset.id] || 0) + 1;
-      if (b.dataset.kind === 'like') state.worn[b.dataset.id + '_like'] = true;
-      save('lite_worn', state.worn);
-      renderResults();
-    }));
+    document.querySelectorAll('.detail-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        if (state.expanded.has(id)) state.expanded.delete(id);
+        else state.expanded.add(id);
+        renderToday();
+      });
+    });
+    document.querySelectorAll('.fb-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        if (btn.dataset.kind === 'like') {
+          state.worn[id] = (state.worn[id] || 0) + 1;
+          state.worn[id + '_like'] = true;
+          saveWorn();
+        } else {
+          state.worn[id] = (state.worn[id] || 0) + 1;
+          saveWorn();
+        }
+        renderToday();
+      });
+    });
   }
 
-  /* ---------- 启动 ---------- */
-  initForm();
-  initProfile();
-  renderWardrobe();
-  renderResults();
-  const hashStep = Number((location.hash || '').replace('#step-', ''));
-  if (hashStep >= 1 && hashStep <= 3) goStep(hashStep, false);
+  function renderParts(o) {
+    return `<div class="score-breakdown">
+      ${o.parts.map(p => {
+        const pct = Math.round(p.score / p.max * 100);
+        return `<div class="breakdown-row">
+          <span class="bd-label">${p.label}</span>
+          <div class="bd-bar"><i style="width:${pct}%"></i></div>
+          <span class="bd-num">${p.score}/${p.max}</span>
+          <span class="bd-reason">${esc(p.reason)}</span>
+        </div>`;
+      }).join('')}
+      ${o.freshPenalty ? `<div class="breakdown-row penalty">
+        <span class="bd-label">新鲜度</span><div class="bd-bar"></div>
+        <span class="bd-num">-${o.freshPenalty}</span>
+        <span class="bd-reason">近期推荐过，已降权</span>
+      </div>` : ''}
+    </div>`;
+  }
+
+  /* ---------------- 衣柜 ---------------- */
+  document.querySelectorAll('#categoryChips .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#categoryChips .chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.category = btn.dataset.value;
+      renderCloset();
+    });
+  });
+
+  function renderCloset() {
+    const cats = [...new Set(WARDROBE.map(i => i.category))];
+    document.getElementById('closetStats').innerHTML = cats.map(c => {
+      const n = WARDROBE.filter(i => i.category === c).length;
+      return `<div class="stat-card">
+        <span class="stat-num">${n}</span>
+        <span class="stat-label">${CATEGORY_LABELS[c]}</span>
+      </div>`;
+    }).join('') + `<div class="stat-card total">
+      <span class="stat-num">${WARDROBE.length}</span>
+      <span class="stat-label">单品合计</span>
+    </div>`;
+
+    const filtered = state.category === 'all'
+      ? WARDROBE
+      : WARDROBE.filter(i => i.category === state.category);
+    document.getElementById('filterCount').textContent = `显示 ${filtered.length} 件`;
+
+    document.getElementById('closetGrid').innerHTML = filtered.map(it => `
+      <article class="closet-card">
+        <div class="closet-img"><img src="${it.image}" alt="${esc(it.name)}" loading="lazy"></div>
+        <div class="closet-info">
+          <div class="closet-cat">${CATEGORY_LABELS[it.category]} · ${esc(it.brand)}</div>
+          <h3>${esc(it.name)}</h3>
+          <div class="closet-tags">
+            <span class="tag color-tag"><i style="background:${it.colorHex}"></i>${esc(it.color)}</span>
+            <span class="tag">${it.styles.map(s => STYLE_LABELS[s]).join(' / ')}</span>
+            <span class="tag">保暖 ${it.warmth}/5</span>
+          </div>
+          <div class="closet-foot">
+            <span>${it.price ? '$' + it.price.toFixed(2) : '—'}</span>
+            <span class="source">${esc(it.source)}</span>
+          </div>
+        </div>
+      </article>`).join('');
+  }
+
+  /* ---------------- 人物档案 ---------------- */
+  function renderProfile() {
+    const p = state.profile;
+    document.getElementById('heightInput').value = p.height;
+    document.getElementById('weightInput').value = p.weight;
+
+    const bmi = p.weight / Math.pow(p.height / 100, 2);
+    let bmiText = '正常范围';
+    let bmiClass = 'ok';
+    if (bmi < 18.5) { bmiText = '偏瘦'; bmiClass = 'warn'; }
+    else if (bmi >= 24) { bmiText = '偏重'; bmiClass = 'warn'; }
+    document.getElementById('bmiLine').innerHTML = `BMI <b>${bmi.toFixed(1)}</b> · <span class="${bmiClass}">${bmiText}</span>`;
+
+    document.getElementById('profileBlocks').innerHTML = Object.entries(PROFILE_OPTIONS).map(([key, opts]) => `
+      <div class="form-block">
+        <h3>${{ body: '体型', face: '脸型', hair: '发型', skin: '肤色' }[key]}</h3>
+        <div class="option-grid">
+          ${opts.map(o => `<button class="option-card ${p[key] === o.value ? 'active' : ''}" data-key="${key}" data-value="${o.value}">
+            <b>${o.label}</b><span>${o.desc}</span>
+          </button>`).join('')}
+        </div>
+      </div>`).join('');
+
+    document.querySelectorAll('.option-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const { key, value } = btn.dataset;
+        document.querySelectorAll(`.option-card[data-key="${key}"]`).forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.profile[key] = value;
+        renderProfilePreview();
+      });
+    });
+
+    renderProfilePreview();
+  }
+
+  function renderProfilePreview() {
+    const p = state.profile;
+    const label = (key, value) => {
+      const item = PROFILE_OPTIONS[key].find(o => o.value === value);
+      return item ? item.label : value;
+    };
+    document.getElementById('previewBody').innerHTML = `
+      <div class="pv-row"><span>体型</span><b>${label('body', p.body)}</b></div>
+      <div class="pv-row"><span>脸型</span><b>${label('face', p.face)}</b></div>
+      <div class="pv-row"><span>发型</span><b>${label('hair', p.hair)}</b></div>
+      <div class="pv-row"><span>肤色</span><b>${label('skin', p.skin)}</b></div>
+      <div class="pv-row"><span>身高体重</span><b>${p.height} cm / ${p.weight} kg</b></div>`;
+
+    const rules = {
+      pear: ['高腰线', '下装留量', '上浅下深'],
+      apple: ['V 领纵向', '避开腰腹', '长外套遮挡'],
+      hourglass: ['收腰剪裁', '修身版型', '高腰线'],
+      rectangle: ['制造腰线', '短款上装', '腰间撞色'],
+      inverted: ['V 领削肩', '下装增量', '避开泡袖'],
+      round: ['V / 方领拉长'],
+      square: ['圆领柔化下颌'],
+      long: ['高领横向扩展'],
+      heart: ['圆领平衡比例'],
+      oval: ['领口百搭'],
+      short: ['简洁领口'],
+      medium: ['领口适配广'],
+      long_hair: ['长发配层次领口'],
+      cool: ['冷色系优先'],
+      warm: ['暖色系优先'],
+      neutral: ['冷暖皆宜']
+    };
+    const hairKey = p.hair === 'long' ? 'long_hair' : p.hair;
+    const active = [rules[p.body], rules[p.face], rules[hairKey], rules[p.skin]].flat();
+    document.getElementById('rulesList').innerHTML = active.map(r => `<span class="rule-pill">${r}</span>`).join('');
+  }
+
+  document.getElementById('saveProfile').addEventListener('click', () => {
+    state.profile.height = Number(document.getElementById('heightInput').value) || 165;
+    state.profile.weight = Number(document.getElementById('weightInput').value) || 52;
+    saveProfileLocal();
+    renderProfile();
+    renderToday();
+    document.querySelector('.tab[data-view="today"]').click();
+  });
+
+  document.getElementById('resetProfile').addEventListener('click', () => {
+    state.profile = { ...DEFAULT_PROFILE };
+    saveProfileLocal();
+    renderProfile();
+  });
+
+  /* ---------------- 初始化 ---------------- */
+  document.getElementById('closetCount').textContent = WARDROBE.length;
+  renderToday();
+  renderCloset();
+  renderProfile();
+  switchView((location.hash || '').replace('#', ''), false);
 })();

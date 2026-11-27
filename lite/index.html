@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>衣橱 · 纯文本版</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">衣</div>
+    <div class="brand-text"><strong>衣橱 · 纯文本版</strong><span>TEXT-ONLY WARDROBE</span></div>
+  </div>
+  <div class="topbar-note">零图片 · 零外部依赖 · 数据存本地</div>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>三步，从衣柜到今日穿搭</h1>
+    <p>全部用文本标签完成：录入单品 → 填写身体参数 → 自动组合并推荐</p>
+  </div>
+
+  <div class="steps-nav">
+    <button class="step-nav active" data-step="1"><span class="step-num">1</span> 录入衣柜 <em id="navItemCount">0 件</em></button>
+    <button class="step-nav" data-step="2"><span class="step-num">2</span> 人体参数</button>
+    <button class="step-nav" data-step="3"><span class="step-num">3</span> 今日推荐</button>
+  </div>
+
+  <!-- ===== STEP 1 衣柜录入 ===== -->
+  <section id="step-1" class="step-view active">
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>添加单品</h2>
+          <span>填文本标签，约 10 秒一件</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label>名称</label>
+            <input type="text" id="fName" placeholder="例如：米白色高领打底">
+          </div>
+          <div class="field full">
+            <label>品类</label>
+            <div class="chip-row" id="fCategory"></div>
+          </div>
+          <div class="field full">
+            <label>颜色 <small>点击色块选择</small></label>
+            <div class="color-row" id="fColor"></div>
+          </div>
+          <div class="field full">
+            <label>风格标签 <small>可多选</small></label>
+            <div class="chip-row" id="fStyles"></div>
+          </div>
+          <div class="field">
+            <label>领口</label>
+            <select id="fNeckline"></select>
+          </div>
+          <div class="field">
+            <label>版型</label>
+            <select id="fFit"></select>
+          </div>
+          <div class="field">
+            <label>厚薄 <b id="fWarmthLabel">2 / 5</b></label>
+            <input type="range" id="fWarmth" min="1" max="5" value="2">
+          </div>
+          <div class="field">
+            <label>腰线</label>
+            <select id="fRise">
+              <option value="mid">中腰</option>
+              <option value="high">高腰</option>
+              <option value="low">低腰</option>
+              <option value="none">不适用</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button id="addItem" class="primary-btn">加入衣柜</button>
+          <button id="fillExample" class="text-btn">填入示例</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>衣柜清单</h2>
+          <span id="wardrobeCount">0 件单品</span>
+        </div>
+        <div class="wardrobe-tools">
+          <button class="mini-btn" id="resetSeed">恢复示例衣柜</button>
+          <button class="mini-btn danger" id="clearWardrobe">清空</button>
+        </div>
+        <div id="wardrobeList" class="wardrobe-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== STEP 2 人体参数 ===== -->
+  <section id="step-2" class="step-view">
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head"><h2>基础数据</h2><span>用于计算 BMI 与版型建议</span></div>
+        <div class="form-grid">
+          <div class="field">
+            <label>身高 <small>cm</small></label>
+            <input type="number" id="pHeight" min="140" max="200" value="165">
+          </div>
+          <div class="field">
+            <label>体重 <small>kg</small></label>
+            <input type="number" id="pWeight" min="35" max="120" value="52">
+          </div>
+        </div>
+        <div id="bmiLine" class="bmi-line"></div>
+        <div id="profileOptions"></div>
+      </div>
+      <div class="panel side-panel">
+        <div class="panel-head"><h2>参数如何生效</h2></div>
+        <div class="explain-block">
+          <h4>体型 → 版型</h4>
+          <p>梨型优先高腰与有量的下装；苹果型优先 V 领和遮挡腰腹；沙漏型优先收腰剪裁。</p>
+        </div>
+        <div class="explain-block">
+          <h4>脸型 → 领口</h4>
+          <p>圆脸用 V/方领拉长；长脸用高领/圆领横向扩展；方脸用圆领柔化下颌。</p>
+        </div>
+        <div class="explain-block">
+          <h4>肤色 → 配色</h4>
+          <p>冷调优先蓝紫与黑白灰，暖调优先米棕橘绿，中性色与任何色调都相容。</p>
+        </div>
+        <div class="explain-block">
+          <h4>发型 → 领口与配饰</h4>
+          <p>短发配简洁领口更利落；长发可承载垂坠领层次，配饰加权。</p>
+        </div>
+        <button id="saveProfile" class="primary-btn">保存参数，去看推荐 →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== STEP 3 推荐结果 ===== -->
+  <section id="step-3" class="step-view">
+    <div class="result-controls">
+      <div class="control-item">
+        <label>场合</label>
+        <div class="chip-row compact" id="rOccasion"></div>
+      </div>
+      <div class="control-item temp-item">
+        <label>气温 <b id="rTempLabel">12°C</b></label>
+        <input type="range" id="rTemp" min="-5" max="35" value="12">
+      </div>
+      <button id="reroll" class="ghost-btn">重新生成 ↻</button>
+    </div>
+
+    <div class="result-meta">
+      <span id="resultSummary"></span>
+      <span class="hint">点击「依据」查看逐项得分</span>
+    </div>
+
+    <div id="resultGrid" class="result-grid"></div>
+  </section>
+</main>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>衣橱 · 纯文本版</title>
+<title>衣橱 · 每日穿搭推荐演示</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -11,153 +11,124 @@
 <header class="topbar">
   <div class="brand">
     <div class="brand-mark">衣</div>
-    <div class="brand-text"><strong>衣橱 · 纯文本版</strong><span>TEXT-ONLY WARDROBE</span></div>
+    <div class="brand-text">
+      <strong>衣橱</strong>
+      <span>WARDROBE / 每日穿搭推荐</span>
+    </div>
   </div>
-  <div class="topbar-note">零图片 · 零外部依赖 · 数据存本地</div>
+  <nav class="tabs">
+    <button class="tab active" data-view="today">今日搭配</button>
+    <button class="tab" data-view="closet">我的衣柜 <em id="closetCount">0</em></button>
+    <button class="tab" data-view="profile">人物档案</button>
+  </nav>
+  <div class="topbar-right">
+    <span class="demo-badge">DEMO</span>
+  </div>
 </header>
 
 <main>
-  <div class="hero">
-    <h1>三步，从衣柜到今日穿搭</h1>
-    <p>全部用文本标签完成：录入单品 → 填写身体参数 → 自动组合并推荐</p>
-  </div>
-
-  <div class="steps-nav">
-    <button class="step-nav active" data-step="1"><span class="step-num">1</span> 录入衣柜 <em id="navItemCount">0 件</em></button>
-    <button class="step-nav" data-step="2"><span class="step-num">2</span> 人体参数</button>
-    <button class="step-nav" data-step="3"><span class="step-num">3</span> 今日推荐</button>
-  </div>
-
-  <!-- ===== STEP 1 衣柜录入 ===== -->
-  <section id="step-1" class="step-view active">
-    <div class="two-col">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>添加单品</h2>
-          <span>填文本标签，约 10 秒一件</span>
-        </div>
-
-        <div class="form-grid">
-          <div class="field full">
-            <label>名称</label>
-            <input type="text" id="fName" placeholder="例如：米白色高领打底">
-          </div>
-          <div class="field full">
-            <label>品类</label>
-            <div class="chip-row" id="fCategory"></div>
-          </div>
-          <div class="field full">
-            <label>颜色 <small>点击色块选择</small></label>
-            <div class="color-row" id="fColor"></div>
-          </div>
-          <div class="field full">
-            <label>风格标签 <small>可多选</small></label>
-            <div class="chip-row" id="fStyles"></div>
-          </div>
-          <div class="field">
-            <label>领口</label>
-            <select id="fNeckline"></select>
-          </div>
-          <div class="field">
-            <label>版型</label>
-            <select id="fFit"></select>
-          </div>
-          <div class="field">
-            <label>厚薄 <b id="fWarmthLabel">2 / 5</b></label>
-            <input type="range" id="fWarmth" min="1" max="5" value="2">
-          </div>
-          <div class="field">
-            <label>腰线</label>
-            <select id="fRise">
-              <option value="mid">中腰</option>
-              <option value="high">高腰</option>
-              <option value="low">低腰</option>
-              <option value="none">不适用</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-actions">
-          <button id="addItem" class="primary-btn">加入衣柜</button>
-          <button id="fillExample" class="text-btn">填入示例</button>
-        </div>
+  <!-- ============ 今日搭配 ============ -->
+  <section id="view-today" class="view active">
+    <div class="today-head">
+      <div>
+        <h1>今天穿什么</h1>
+        <p class="sub">根据衣柜库存、天气与你的身形特征生成 · 规则引擎演示</p>
       </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>衣柜清单</h2>
-          <span id="wardrobeCount">0 件单品</span>
-        </div>
-        <div class="wardrobe-tools">
-          <button class="mini-btn" id="resetSeed">恢复示例衣柜</button>
-          <button class="mini-btn danger" id="clearWardrobe">清空</button>
-        </div>
-        <div id="wardrobeList" class="wardrobe-list"></div>
-      </div>
+      <button id="reroll" class="ghost-btn">换一批搭配 <span>↻</span></button>
     </div>
-  </section>
 
-  <!-- ===== STEP 2 人体参数 ===== -->
-  <section id="step-2" class="step-view">
-    <div class="two-col">
-      <div class="panel">
-        <div class="panel-head"><h2>基础数据</h2><span>用于计算 BMI 与版型建议</span></div>
-        <div class="form-grid">
-          <div class="field">
-            <label>身高 <small>cm</small></label>
-            <input type="number" id="pHeight" min="140" max="200" value="165">
-          </div>
-          <div class="field">
-            <label>体重 <small>kg</small></label>
-            <input type="number" id="pWeight" min="35" max="120" value="52">
-          </div>
-        </div>
-        <div id="bmiLine" class="bmi-line"></div>
-        <div id="profileOptions"></div>
-      </div>
-      <div class="panel side-panel">
-        <div class="panel-head"><h2>参数如何生效</h2></div>
-        <div class="explain-block">
-          <h4>体型 → 版型</h4>
-          <p>梨型优先高腰与有量的下装；苹果型优先 V 领和遮挡腰腹；沙漏型优先收腰剪裁。</p>
-        </div>
-        <div class="explain-block">
-          <h4>脸型 → 领口</h4>
-          <p>圆脸用 V/方领拉长；长脸用高领/圆领横向扩展；方脸用圆领柔化下颌。</p>
-        </div>
-        <div class="explain-block">
-          <h4>肤色 → 配色</h4>
-          <p>冷调优先蓝紫与黑白灰，暖调优先米棕橘绿，中性色与任何色调都相容。</p>
-        </div>
-        <div class="explain-block">
-          <h4>发型 → 领口与配饰</h4>
-          <p>短发配简洁领口更利落；长发可承载垂坠领层次，配饰加权。</p>
-        </div>
-        <button id="saveProfile" class="primary-btn">保存参数，去看推荐 →</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== STEP 3 推荐结果 ===== -->
-  <section id="step-3" class="step-view">
-    <div class="result-controls">
-      <div class="control-item">
+    <div class="control-bar">
+      <div class="control-group">
         <label>场合</label>
-        <div class="chip-row compact" id="rOccasion"></div>
+        <div class="chips" id="occasionChips">
+          <button class="chip active" data-value="commute">通勤</button>
+          <button class="chip" data-value="casual">休闲</button>
+          <button class="chip" data-value="date">约会</button>
+          <button class="chip" data-value="street">街头</button>
+          <button class="chip" data-value="sport">运动</button>
+        </div>
       </div>
-      <div class="control-item temp-item">
-        <label>气温 <b id="rTempLabel">12°C</b></label>
-        <input type="range" id="rTemp" min="-5" max="35" value="12">
+      <div class="control-group temp-group">
+        <label>气温 <b id="tempValue">12°C</b></label>
+        <input type="range" id="tempSlider" min="-5" max="35" value="12">
+        <div class="temp-scale"><span>-5°</span><span>20°</span><span>35°</span></div>
       </div>
-      <button id="reroll" class="ghost-btn">重新生成 ↻</button>
+      <div class="control-group profile-summary" id="profileSummary"></div>
     </div>
 
-    <div class="result-meta">
-      <span id="resultSummary"></span>
-      <span class="hint">点击「依据」查看逐项得分</span>
+    <div class="section-label">
+      <span>推荐结果</span>
+      <span class="hint">分数由 6 个维度加权得出，展开可查看依据</span>
     </div>
+    <div id="outfitGrid" class="outfit-grid"></div>
 
-    <div id="resultGrid" class="result-grid"></div>
+    <div class="engine-note">
+      <div class="engine-note-title">关于这套演示</div>
+      <p>商品名称与价格抓取自 ASOS / UNIQLO 公开商品页；街拍图片来自 Unsplash，作为风格参考示意，并非对应商品实拍。推荐结果由本地规则引擎实时计算，不涉及大模型调用。真实产品需接入抠图与多模态打标流程。</p>
+    </div>
+  </section>
+
+  <!-- ============ 我的衣柜 ============ -->
+  <section id="view-closet" class="view">
+    <div class="today-head">
+      <div>
+        <h1>我的衣柜</h1>
+        <p class="sub">模拟扫描入库后的单品库 · 每张卡片包含 AI 打标字段</p>
+      </div>
+    </div>
+    <div class="closet-stats" id="closetStats"></div>
+    <div class="filter-bar">
+      <div class="chips" id="categoryChips">
+        <button class="chip active" data-value="all">全部</button>
+        <button class="chip" data-value="top">上装</button>
+        <button class="chip" data-value="bottom">下装</button>
+        <button class="chip" data-value="outer">外套</button>
+        <button class="chip" data-value="dress">连衣裙</button>
+        <button class="chip" data-value="shoes">鞋履</button>
+        <button class="chip" data-value="accessory">配饰</button>
+      </div>
+      <span class="filter-count" id="filterCount"></span>
+    </div>
+    <div id="closetGrid" class="closet-grid"></div>
+  </section>
+
+  <!-- ============ 人物档案 ============ -->
+  <section id="view-profile" class="view">
+    <div class="today-head">
+      <div>
+        <h1>人物档案</h1>
+        <p class="sub">体型 / 脸型 / 发型 / 肤色一次录入，长期复用</p>
+      </div>
+      <button id="resetProfile" class="ghost-btn">恢复默认</button>
+    </div>
+    <div class="profile-layout">
+      <div class="profile-form">
+        <div class="form-block">
+          <h3>基础数据</h3>
+          <div class="form-row">
+            <label>身高 <span>cm</span></label>
+            <input type="number" id="heightInput" min="140" max="200" value="165">
+          </div>
+          <div class="form-row">
+            <label>体重 <span>kg</span></label>
+            <input type="number" id="weightInput" min="35" max="120" value="52">
+          </div>
+          <div class="bmi-line" id="bmiLine"></div>
+        </div>
+        <div id="profileBlocks"></div>
+        <button id="saveProfile" class="primary-btn">保存档案并重新推荐</button>
+      </div>
+      <div class="profile-preview">
+        <div class="preview-card">
+          <div class="preview-eyebrow">档案摘要</div>
+          <div id="previewBody"></div>
+        </div>
+        <div class="preview-card rules-card">
+          <div class="preview-eyebrow">当前生效规则</div>
+          <div id="rulesList"></div>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 
